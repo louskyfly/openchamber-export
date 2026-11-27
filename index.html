@@ -71,6 +71,7 @@
     <div class="drop" id="drop">
       <strong>Dépose ton fichier <code>opencode.db</code></strong>
       <span>ou clique pour le choisir — Windows : <code>%USERPROFILE%\.local\share\opencode\opencode.db</code></span>
+      <span style="display:block;margin-top:10px;font-size:.82rem">≈ 800 Mo chez la plupart des installations : le chargement prend une minute. Si l'onglet manque de mémoire, ferme OpenChamber et réessaie.</span>
       <input type="file" id="file" accept=".db,.sqlite,.sqlite3" class="hidden" />
     </div>
     <p class="status" id="status1"></p>
@@ -132,7 +133,8 @@ fileIn.addEventListener('change', () => fileIn.files[0] && load(fileIn.files[0])
 
 async function load(file) {
   bar.classList.remove('hidden'); bar.value = 5;
-  say(status1, `Lecture de ${file.name} (${(file.size / 1048576).toFixed(0)} Mo)…`);
+  const heavy = file.size > 300 * 1048576;
+  say(status1, `Lecture de ${file.name} (${(file.size / 1048576).toFixed(0)} Mo)…` + (heavy ? ' gros fichier, compte une minute.' : ''));
   try {
     if (!SQL) {
       SQL = await initSqlJs({ locateFile: (f) => 'vendor/' + f });
