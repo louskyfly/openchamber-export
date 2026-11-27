@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpenChamber Export — emporter ses conversations</title>
+<style>
+  :root {
+    --bg: #100e0c; --panel: #191613; --panel2: #221e1a; --line: #332d27;
+    --fg: #ece6db; --muted: #a49a8b; --accent: #c9a227; --ok: #4ea672; --err: #d05a4a;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf7f0; --panel: #fff; --panel2: #f3eee3; --line: #e2d9c8; --fg: #2b2620; --muted: #6f6555; --accent: #8a6d0b; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 1.9rem; margin: 0 0 6px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  .drop {
+    border: 2px dashed var(--line); border-radius: 14px; padding: 44px 20px; text-align: center;
+    cursor: pointer; transition: .15s; background: var(--panel);
+  }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--panel2); }
+  .drop strong { display: block; font-size: 1.05rem; margin-bottom: 4px; }
+  .drop span { color: var(--muted); font-size: .9rem; }
+  code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; font-size: .88em; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button {
+    font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 9px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel2); color: var(--fg);
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #1a1508; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input[type=search] {
+    font: inherit; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--fg); width: 100%;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+  tr:hover td { background: var(--panel2); }
+  .title { font-weight: 600; }
+  .meta { color: var(--muted); font-size: .8rem; }
+  .status { font-size: .9rem; color: var(--muted); min-height: 1.3em; }
+  .status.err { color: var(--err); }
+  .status.ok { color: var(--ok); }
+  .scroll { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .hidden { display: none; }
+  a { color: var(--accent); }
+  h2 { font-size: 1.15rem; margin: 0 0 12px; }
+  ol, ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  .pill { font-size: .72rem; border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; color: var(--muted); }
+  footer { color: var(--muted); font-size: .82rem; text-align: center; margin-top: 40px; }
+  progress { width: 100%; height: 6px; appearance: none; border: none; border-radius: 99px; overflow: hidden; }
+  progress::-webkit-progress-bar { background: var(--panel2); }
+  progress::-webkit-progress-value { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Emporter ses conversations OpenChamber</h1>
+  <p class="sub">Tout se passe dans ton navigateur. Aucun fichier n'est envoyé nulle part.</p>
+
+  <div class="card" id="step1">
+    <div class="drop" id="drop">
+      <strong>Dépose ton fichier <code>opencode.db</code></strong>
+      <span>ou clique pour le choisir — Windows : <code>%USERPROFILE%\.local\share\opencode\opencode.db</code></span>
+      <input type="file" id="file" accept=".db,.sqlite,.sqlite3" class="hidden" />
+    </div>
+    <p class="status" id="status1"></p>
+    <progress id="bar" value="0" max="100" class="hidden"></progress>
+  </div>
+
+  <div class="card hidden" id="step2">
+    <h2>Choisis les conversations</h2>
+    <div class="row" style="margin-bottom:12px">
+      <input type="search" id="search" placeholder="Chercher un titre…" style="flex:1;min-width:200px" />
+      <button id="all">Tout cocher</button>
+      <button id="none">Tout décocher</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th style="width:34px"></th><th>Conversation</th><th style="width:110px">Dernier message</th><th style="width:70px">Msgs</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="primary" id="export">Exporter la sélection (.zip)</button>
+      <span class="meta" id="count">0 sélectionnée(s)</span>
+    </div>
+    <p class="status" id="status2"></p>
+  </div>
+
+  <div class="card">
+    <h2>Et pour continuer la discussion sur l'autre appareil ?</h2>
+    <p class="meta" style="margin-top:-4px">Le ZIP contient deux choses : un <code>.md</code> lisible partout (téléphone, Word, GitHub…) et un <code>.json</code> réimportable dans OpenCode/OpenChamber.</p>
+    <ol>
+      <li>Sur l'autre appareil, copie le ZIP (câble, Drive, clé USB…).</li>
+      <li>Ouvre le terminal et lance, pour le fichier voulu : <code>opencode import sessions/ma-conversation.json</code></li>
+      <li>La conversation apparaît dans OpenChamber comme une nouvelle session (texte des messages ; l'historique des outils n'est pas transféré).</li>
+    </ol>
+    <p class="meta">Pour un transfert complet avec outils et fichiers joints, utilise plutôt l'extension <a href="https://github.com/lrq3000/openchamber-session-export" target="_blank" rel="noopener">Session Export</a> dans les deux OpenChamber.</p>
+  </div>
+
+  <footer>Open source, sans serveur, sans compte. Le fichier ne quitte pas ton navigateur.</footer>
+</div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const drop = $('drop'), fileIn = $('file'), status1 = $('status1'), bar = $('bar');
+const step2 = $('step2'), rowsEl = $('rows'), status2 = $('status2');
+let db = null, sessions = [], selected = new Set(), SQL = null;
+
+function say(el, msg, cls = '') { el.className = 'status ' + cls; el.textContent = msg; }
+
+drop.addEventListener('click', () => fileIn.click());
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => {
+  e.preventDefault(); drop.classList.remove('over');
+  if (e.dataTransfer.files[0]) load(e.dataTransfer.files[0]);
+});
+fileIn.addEventListener('change', () => fileIn.files[0] && load(fileIn.files[0]));
+
+async function load(file) {
+  bar.classList.remove('hidden'); bar.value = 5;
+  say(status1, `Lecture de ${file.name} (${(file.size / 1048576).toFixed(0)} Mo)…`);
+  try {
+    if (!SQL) {
+      SQL = await initSqlJs({ locateFile: (f) => 'vendor/' + f });
+    }
+    bar.value = 25;
+    const buf = new Uint8Array(await file.arrayBuffer());
+    bar.value = 55;
+    db = new SQL.Database(buf);
+    bar.value = 85;
+    loadSessions();
+    bar.value = 100;
+    say(status1, `${sessions.length} conversations trouvées.`, 'ok');
+    step2.classList.remove('hidden');
+  } catch (err) {
+    console.error(err);
+    say(status1, 'Lecture impossible : ' + (err.message || err) +
+      ' — si le fichier est très gros, ferme OpenChamber et réessaie, ou utilise l\'extension Session Export.', 'err');
+  }
+}
+
+function all(sql, params = []) {
+  const st = db.prepare(sql);
+  st.bind(params);
+  const out = [];
+  while (st.step()) out.push(st.getAsObject());
+  st.free();
+  return out;
+}
+
+function loadSessions() {
+  sessions = all(`select s.id, s.title, s.slug, s.directory, s.time_updated, s.model,
+                         (select count(*) from session_message m where m.session_id = s.id) n
+                  from session_v2 s order by s.time_updated desc`);
+  rowsEl.innerHTML = '';
+  selected.clear();
+  for (const s of sessions) {
+    const tr = document.createElement('tr');
+    tr.dataset.title = (s.title || '').toLowerCase();
+    tr.innerHTML = `<td><input type="checkbox" data-id="${s.id}"></td>
+      <td><div class="title">${esc(s.title || '(sans titre)')}</div><div class="meta">${esc(shortDir(s.directory))}</div></td>
+      <td class="meta">${fmtDate(s.time_updated)}</td>
+      <td class="meta">${s.n}</td>`;
+    rowsEl.appendChild(tr);
+  }
+  rowsEl.querySelectorAll('input[type=checkbox]').forEach((cb) =>
+    cb.addEventListener('change', () => {
+      cb.checked ? selected.add(cb.dataset.id) : selected.delete(cb.dataset.id);
+      $('count').textContent = `${selected.size} sélectionnée(s)`;
+    })
+  );
+}
+
+$('search').addEventListener('input', (e) => {
+  const q = e.target.value.toLowerCase().trim();
+  rowsEl.querySelectorAll('tr').forEach((tr) => {
+    tr.style.display = !q || tr.dataset.title.includes(q) ? '' : 'none';
+  });
+});
+$('all').addEventListener('click', () => {
+  rowsEl.querySelectorAll('tr').forEach((tr) => {
+    if (tr.style.display !== 'none') { tr.querySelector('input').checked = true; selected.add(tr.querySelector('input').dataset.id); }
+  });
+  $('count').textContent = `${selected.size} sélectionnée(s)`;
+});
+$('none').addEventListener('click', () => {
+  rowsEl.querySelectorAll('input[type=checkbox]').forEach((cb) => (cb.checked = false));
+  selected.clear(); $('count').textContent = '0 sélectionnée(s)';
+});
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const shortDir = (d) => (d || '').replace(/\\\\/g, '/').split('/').slice(-2).join('/');
+const fmtDate = (ms) => ms ? new Date(ms).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' }) : '';
+const rid = (p) => p + Math.random().toString(36).slice(2, 12);
+const slugify = (s) => (s || 'conversation').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60) || 'conversation';
+
+function messagesOf(id) {
+  return all(`select id, type, seq, time_created, data from session_message
+              where session_id = ? and type in ('user','assistant') order by seq`, [id]);
+}
+
+function toMarkdown(s, msgs) {
+  const m = s.model ? JSON.parse(s.model) : null;
+  const lines = [
+    `# ${s.title || '(sans titre)'}`,
+    '',
+    `- Projet : \`${s.directory || '?'}\``,
+    `- Modèle : ${m ? `${m.providerID}/${m.id}` : '?'}`,
+    `- Dernier message : ${s.time_updated ? new Date(s.time_updated).toLocaleString('fr-FR') : '?'}`,
+    `- Exporté le : ${new Date().toLocaleString('fr-FR')}`,
+    '',
+    '---',
+    '',
+  ];
+  for (const r of msgs) {
+    const d = JSON.parse(r.data);
+    const who = r.type === 'user' ? '👤 Vous' : '🤖 Assistant';
+    lines.push(`## ${who}`, '');
+    if (r.type === 'user') {
+      if (d.text) lines.push(d.text.trim(), '');
+    } else {
+      for (const p of d.content || []) {
+        if (p.type === 'text' && p.text) lines.push(p.text.trim(), '');
+        else if (p.type === 'tool') {
+          const st = p.state?.status || '?';
+          lines.push(`> 🔧 \`${p.name || p.tool || 'outil'}\` — ${st}`);
+          const out = (p.state?.content || []).map((c) => c.text).filter(Boolean).join('\n').trim();
+          if (out) lines.push('>', out.split('\n').slice(0, 6).map((l) => '> ' + l).join('\n'));
+          lines.push('');
+        }
+      }
+    }
+    lines.push('---', '');
+  }
+  return lines.join('\n');
+}
+
+function toImportJson(s, msgs) {
+  const sm = s.model ? JSON.parse(s.model) : null;
+  const info = {
+    id: s.id, slug: s.slug || 'imported', projectID: 'global',
+    directory: s.directory || '', path: '', title: s.title || '(sans titre)',
+    agent: 'build', ...(sm ? { model: { id: sm.id || sm.modelID, providerID: sm.providerID } } : {}),
+    version: '2.3.2', summary: { additions: 0, deletions: 0, files: 0 }, cost: 0,
+    tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    time: { created: s.time_created || s.time_updated, updated: s.time_updated },
+  };
+  let lastUser = null;
+  const messages = msgs.map((r) => {
+    const d = JSON.parse(r.data);
+    const t = d.time || { created: r.time_created };
+    const mi = { id: r.id, sessionID: s.id, role: r.type, time: { created: t.created, ...(t.completed ? { completed: t.completed } : {}) } };
+    if (r.type === 'user') {
+      lastUser = r.id; mi.agent = 'build';
+      if (sm) mi.model = { providerID: sm.providerID, modelID: sm.id || sm.modelID };
+      mi.summary = { diffs: [] };
+    } else {
+      mi.parentID = lastUser || r.id; mi.mode = 'build'; mi.agent = d.agent || 'build';
+      mi.path = { cwd: s.directory || '', root: '/' }; mi.cost = 0;
+      const tk = d.tokens || {};
+      mi.tokens = { total: (tk.input || 0) + (tk.output || 0), input: tk.input || 0, output: tk.output || 0, reasoning: 0, cache: { read: 0, write: 0 } };
+      mi.modelID = sm ? sm.id || sm.modelID : 'unknown'; mi.providerID = sm ? sm.providerID : 'unknown';
+      mi.finish = d.finish || 'stop';
+    }
+    const parts = [];
+    if (r.type === 'user' && d.text) parts.push({ type: 'text', text: d.text });
+    if (r.type === 'assistant') for (const p of d.content || []) if (p.type === 'text' && p.text) parts.push({ type: 'text', text: p.text });
+    parts.forEach((p, i) => Object.assign(p, { id: rid('prt_'), sessionID: s.id, messageID: r.id }));
+    return { info: mi, parts };
+  });
+  return JSON.stringify({ info, messages }, null, 1);
+}
+
+$('export').addEventListener('click', async () => {
+  if (!selected.size) return say(status2, 'Coche au moins une conversation.', 'err');
+  say(status2, 'Préparation…');
+  const zip = new JSZip();
+  const stamp = new Date().toISOString().slice(0, 10);
+  const root = zip.folder(`openchamber-export-${stamp}`);
+  let i = 0;
+  for (const id of selected) {
+    const s = sessions.find((x) => x.id === id);
+    const msgs = messagesOf(id);
+    const name = `${slugify(s.title)}-${id.slice(4, 12)}`;
+    root.file(`sessions/${name}.md`, toMarkdown(s, msgs));
+    root.file(`sessions/${name}.json`, toImportJson(s, msgs));
+    say(status2, `Préparation… ${++i}/${selected.size}`);
+  }
+  root.file('lisez-moi.txt',
+`Conversations exportées depuis OpenChamber
+=========================================
+
+sessions/*.md    -> la conversation en clair, lisible sur n'importe quel appareil.
+sessions/*.json  -> réimportable dans OpenCode / OpenChamber.
+
+Réimporter sur l'autre appareil :
+  opencode import sessions/<fichier>.json
+
+La conversation apparaît comme une nouvelle session. Le texte des messages
+est conservé ; l'historique des appels d'outils ne l'est pas.
+
+Exporté le ${new Date().toLocaleString('fr-FR')}.
+`);
+  const blob = await zip.generateAsync({ type: 'blob' }, (m) => { bar.value = m.percent; });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `openchamber-export-${stamp}.zip`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  say(status2, `ZIP prêt (${(blob.size / 1048576).toFixed(1)} Mo) : ${selected.size} conversation(s).`, 'ok');
+});
+</script>
+</body>
+</html>
